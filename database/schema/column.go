@@ -1,4 +1,4 @@
-package schema
+﻿package schema
 
 import "fmt"
 
@@ -14,6 +14,9 @@ type Column struct {
 	IsUnique        bool
 	HasDefault      bool
 	DefaultValue    any
+	IsDefaultUUID   bool
+	RawDefaultValue string
+	AllowedValues   []string
 	Comment         string
 }
 
@@ -30,6 +33,18 @@ func (c *Column) NotNull() *Column {
 func (c *Column) Default(val any) *Column {
 	c.HasDefault = true
 	c.DefaultValue = val
+	return c
+}
+
+func (c *Column) DefaultUUID() *Column {
+	c.HasDefault = true
+	c.IsDefaultUUID = true
+	return c
+}
+
+func (c *Column) RawDefault(expr string) *Column {
+	c.HasDefault = true
+	c.RawDefaultValue = expr
 	return c
 }
 

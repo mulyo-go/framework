@@ -1,4 +1,4 @@
-package schema
+﻿package schema
 
 import (
 	"fmt"
@@ -85,6 +85,35 @@ func compileColumn(driver string, col *Column) string {
 	var typeDef string
 
 	switch col.Type {
+	case "uuid":
+		switch driver {
+		case "postgres":
+			typeDef = "UUID"
+		default:
+			typeDef = "CHAR(36)"
+		}
+	case "char":
+		length := col.Length
+		if length <= 0 {
+			length = 255
+		}
+		typeDef = fmt.Sprintf("CHAR(%d)", length)
+	case "enum":
+		var quotedVals []string
+		for _, v := range col.AllowedValues {
+			quotedVals = append(quotedVals, fmt.Sprintf("'%s'", strings.ReplaceAll(v, "'", "''")))
+		}
+		if len(quotedVals) == 0 {
+			quotedVals = []string{"''"}
+		}
+		switch driver {
+		case "mysql":
+			typeDef = fmt.Sprintf("ENUM(%s)", strings.Join(quotedVals, ", "))
+		case "postgres":
+			typeDef = fmt.Sprintf("VARCHAR(50) CHECK (%s IN (%s))", name, strings.Join(quotedVals, ", "))
+		default:
+			typeDef = fmt.Sprintf("TEXT CHECK (%s IN (%s))", name, strings.Join(quotedVals, ", "))
+		}
 	case "bigInteger":
 		if col.IsAutoIncrement {
 			switch driver {
@@ -185,7 +214,18 @@ func compileColumn(driver string, col *Column) string {
 	}
 
 	if col.HasDefault {
-		parts = append(parts, "DEFAULT "+formatDefaultValue(col.DefaultValue))
+		if col.IsDefaultUUID {
+			switch driver {
+			case "postgres":
+				parts = append(parts, "DEFAULT gen_random_uuid()")
+			default:
+				parts = append(parts, "DEFAULT (UUID())")
+			}
+		} else if col.RawDefaultValue != "" {
+			parts = append(parts, "DEFAULT "+col.RawDefaultValue)
+		} else {
+			parts = append(parts, "DEFAULT "+formatDefaultValue(col.DefaultValue))
+		}
 	}
 
 	if col.IsUnique {

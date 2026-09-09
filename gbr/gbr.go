@@ -294,11 +294,23 @@ func enrichTemplateData(c *gin.Context, data gin.H) gin.H {
 
 	data["LoggedIn"] = false
 	data["UserName"] = ""
+	data["UserEmail"] = ""
+	data["UserRole"] = ""
+	data["UserID"] = int64(0)
 	data["UserMenuIDs"] = []int64{}
 
 	if userName, exists := c.Get("user_name"); exists && userName != nil {
 		data["LoggedIn"] = true
 		data["UserName"] = userName
+	}
+	if userEmail, exists := c.Get("user_email"); exists && userEmail != nil {
+		data["UserEmail"] = userEmail
+	}
+	if userRole, exists := c.Get("user_role"); exists && userRole != nil {
+		data["UserRole"] = userRole
+	}
+	if userID, exists := c.Get("user_id"); exists && userID != nil {
+		data["UserID"] = userID
 	}
 	if menuIDs, ok := c.Get("user_menus"); ok {
 		data["UserMenuIDs"] = menuIDs
@@ -306,6 +318,21 @@ func enrichTemplateData(c *gin.Context, data gin.H) gin.H {
 
 	if config.Session != nil {
 		sess := config.StartSession(c)
+		if isLogin, ok := sess.Get("is_login").(bool); ok && isLogin {
+			data["LoggedIn"] = true
+			if data["UserName"] == "" || data["UserName"] == nil {
+				data["UserName"] = sess.Get("user_name")
+			}
+			if data["UserEmail"] == "" || data["UserEmail"] == nil {
+				data["UserEmail"] = sess.Get("user_email")
+			}
+			if data["UserRole"] == "" || data["UserRole"] == nil {
+				data["UserRole"] = sess.Get("user_role")
+			}
+			if data["UserID"] == int64(0) || data["UserID"] == nil {
+				data["UserID"] = sess.Get("user_id")
+			}
+		}
 		if flashes := sess.GetFlashes(); len(flashes) > 0 {
 			for k, v := range flashes {
 				data["Flash"+strings.Title(k)] = v
@@ -313,6 +340,30 @@ func enrichTemplateData(c *gin.Context, data gin.H) gin.H {
 			data["Flashes"] = flashes
 		}
 	}
+
+	// Resolve user avatar
+	avatar := "assets/media/avatars/blank.png"
+	var uid int64
+	switch v := data["UserID"].(type) {
+	case int64:
+		uid = v
+	case float64:
+		uid = int64(v)
+	case int:
+		uid = int64(v)
+	case uint:
+		uid = int64(v)
+	}
+	if uid > 0 {
+		for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp"} {
+			filePath := filepath.Join("Web", "Public", "uploads", "profile", fmt.Sprintf("%d%s", uid, ext))
+			if info, err := os.Stat(filePath); err == nil && !info.IsDir() {
+				avatar = fmt.Sprintf("uploads/profile/%d%s?v=%d", uid, ext, info.ModTime().Unix())
+				break
+			}
+		}
+	}
+	data["UserAvatar"] = avatar
 
 	// CSRF token untuk @csrf directive
 	if csrfToken, exists := c.Get("csrf_token"); exists {

@@ -1,4 +1,4 @@
-package schema
+﻿package schema
 
 type Blueprint struct {
 	TableName   string
@@ -16,11 +16,11 @@ type Index struct {
 }
 
 type ForeignKey struct {
-	Column     string
-	RefColumn  string
-	RefTable   string
-	OnDelete   string
-	OnUpdate   string
+	Column    string
+	RefColumn string
+	RefTable  string
+	OnDelete  string
+	OnUpdate  string
 }
 
 func NewBlueprint(table string, isAlter bool) *Blueprint {
@@ -52,6 +52,40 @@ func (b *Blueprint) ID(name ...string) *Column {
 	col := b.addColumn(colName, "bigInteger")
 	col.IsPrimary = true
 	col.IsAutoIncrement = true
+	return col
+}
+
+// UUID creates a UUID column (CHAR(36) in MySQL, UUID in Postgres).
+// If called without arguments or with "id", it defaults to Primary Key with DEFAULT (UUID()).
+func (b *Blueprint) UUID(name ...string) *Column {
+	colName := "id"
+	if len(name) > 0 && name[0] != "" {
+		colName = name[0]
+	}
+	col := b.addColumn(colName, "uuid")
+	col.Length = 36
+	if colName == "id" {
+		col.IsPrimary = true
+		col.DefaultUUID()
+	}
+	return col
+}
+
+// Char creates a fixed-length CHAR column
+func (b *Blueprint) Char(name string, length ...int) *Column {
+	col := b.addColumn(name, "char")
+	if len(length) > 0 && length[0] > 0 {
+		col.Length = length[0]
+	} else {
+		col.Length = 255
+	}
+	return col
+}
+
+// Enum creates an ENUM column with allowed string values
+func (b *Blueprint) Enum(name string, allowed []string) *Column {
+	col := b.addColumn(name, "enum")
+	col.AllowedValues = allowed
 	return col
 }
 
