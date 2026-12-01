@@ -11,8 +11,8 @@ var gbrSyntaxPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\{\{--`),
 	regexp.MustCompile(`\{!!`),
 	regexp.MustCompile(`@\{\{`),
-	regexp.MustCompile(`@(?:if|elseif|unless|isset|empty|switch|case|foreach|forelse|for|while|extends|section|yield|include|includeIf|includeWhen|includeUnless|includeFirst|props|aware|push|prepend|pushOnce|stack|method|error|checked|selected|disabled|readonly|required|session|env|inject|json|js|dump|dd|class|style|fragment)\s*\(`),
-	regexp.MustCompile(`@(?:else|endif|endunless|endisset|endempty|default|endswitch|endforeach|endforelse|endfor|endwhile|show|parent|endsection|endpush|endprepend|endPushOnce|csrf|auth(?:\([^)]*\))?|endauth|guest|endguest|endsession|production|endproduction|php|endphp|verbatim|endverbatim|once|endonce|endfragment)\b`),
+	regexp.MustCompile(`@(?:if|elseif|unless|isset|empty|switch|case|foreach|forelse|for|while|extends|section|yield|include|includeIf|includeWhen|includeUnless|includeFirst|props|aware|push|prepend|pushOnce|stack|method|error|checked|selected|disabled|readonly|required|session|env|inject|json|js|dump|dd|class|style|fragment|can|cannot)\s*\(`),
+	regexp.MustCompile(`@(?:else|endif|endunless|endisset|endempty|default|endswitch|endforeach|endforelse|endfor|endwhile|show|parent|endsection|endpush|endprepend|endPushOnce|csrf|nonce|auth(?:\([^)]*\))?|endauth|guest|endguest|endcan|endcannot|endsession|production|endproduction|php|endphp|verbatim|endverbatim|once|endonce|endfragment)\b`),
 }
 
 func hasGbrSyntax(content string) bool {
@@ -296,6 +296,9 @@ func handleFormHelpers(content string) string {
 	// @csrf → hidden input with CSRF token
 	content = strings.ReplaceAll(content, `@csrf`, `<input type="hidden" name="_token" value="{{ .CsrfToken }}">`)
 
+	// @nonce → CSP nonce attribute
+	content = strings.ReplaceAll(content, `@nonce`, `nonce="{{ .CSPNonce }}"`)
+
 	// @method('PUT') → hidden input for method spoofing
 	content = regexp.MustCompile(`@method\('([^']+)'\)`).ReplaceAllString(content, `<input type="hidden" name="_method" value="$1">`)
 
@@ -351,6 +354,17 @@ func handleAuth(content string) string {
 	if strings.Contains(content, `@endguest`) {
 		content = regexp.MustCompile(`@guest(?:\([^)]*\))?`).ReplaceAllString(content, `{{ if not .LoggedIn }}`)
 		content = strings.ReplaceAll(content, `@endguest`, `{{ end }}`)
+	}
+
+	// @cannot('permission') ... @endcannot (process before @endcan so @endcan doesn't match @endcannot prefix)
+	if strings.Contains(content, `@endcannot`) {
+		content = regexp.MustCompile(`@cannot\('([^']+)'\)`).ReplaceAllString(content, `{{ if not (and .Can (call .Can "$1")) }}`)
+		content = strings.ReplaceAll(content, `@endcannot`, `{{ end }}`)
+	}
+	// @can('permission') ... @endcan
+	if strings.Contains(content, `@endcan`) {
+		content = regexp.MustCompile(`@can\('([^']+)'\)`).ReplaceAllString(content, `{{ if and .Can (call .Can "$1") }}`)
+		content = strings.ReplaceAll(content, `@endcan`, `{{ end }}`)
 	}
 
 	return content

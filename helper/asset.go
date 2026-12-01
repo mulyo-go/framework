@@ -1,7 +1,7 @@
 package helper
 
 import (
-	"crypto/md5"
+	"crypto/sha256"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -52,8 +52,8 @@ func BuildAssetURLs() map[string]string {
 			// Build key: gunakan slash sebagai separator
 			key := filepath.ToSlash(path)
 
-			// MD5 untuk cache busting
-			hash := md5.Sum(body)
+			// SHA-256 untuk cache busting
+			hash := sha256.Sum256(body)
 			v := fmt.Sprintf("%x", hash[:4])
 
 			// URL: /public/assets/...?v=hash

@@ -2,6 +2,8 @@ package config
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"sync"
 	"time"
 
@@ -143,4 +145,108 @@ func InitCache() {
 	} else {
 		SessionCache = NewMemoryCache()
 	}
+}
+
+// Clear removes all items from MemoryCache (no-op on nil).
+func (m *MemoryCache) Clear() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.items = make(map[string]memoryItem)
+}
+
+// CacheRemember retrieves a cached value by key, or computes, caches, and returns it via loader.
+func CacheRemember[T any](key string, ttl time.Duration, loader func() (T, error)) (T, error) {
+	if Cache != nil {
+		if raw, ok := Cache.Get(key); ok {
+			if typed, ok := raw.(T); ok {
+				return typed, nil
+			}
+		}
+	}
+	val, err := loader()
+	if err != nil {
+		return val, err
+	}
+	if Cache != nil {
+		_ = Cache.Set(key, val, ttl)
+	}
+	return val, nil
+}
+
+// CacheRememberForever caches a computed value with a long-lived TTL (365 days).
+func CacheRememberForever[T any](key string, loader func() (T, error)) (T, error) {
+	return CacheRemember(key, 365*24*time.Hour, loader)
+}
+
+// CacheFlush clears the active cache store (MemoryCache or Redis FlushDB).
+func CacheFlush() error {
+	switch c := Cache.(type) {
+	case *MemoryCache:
+		c.Clear()
+	case *RedisCache:
+		if c.client != nil {
+			return c.client.FlushDB(context.Background()).Err()
+		}
+	}
+	return nil
+}
+
+// CacheLock represents an acquired atomic lock (Redis SET NX or in-memory fallback).
+type CacheLock struct {
+	key   string
+	token string
+	redis *redis.Client
+}
+
+var (
+	memLocksMu sync.Mutex
+	memLocks   = make(map[string]time.Time)
+)
+
+// AcquireLock attempts to acquire a named distributed/local lock for the given TTL.
+// Returns (lock, true, nil) on success or (nil, false, nil) if already locked.
+func AcquireLock(key string, ttl time.Duration) (*CacheLock, bool, error) {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	token := hex.EncodeToString(b)
+	lockKey := "lock:" + key
+
+	if RedisClient != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		ok, err := RedisClient.SetNX(ctx, lockKey, token, ttl).Result()
+		if err != nil {
+			return nil, false, err
+		}
+		if !ok {
+			return nil, false, nil
+		}
+		return &CacheLock{key: lockKey, token: token, redis: RedisClient}, true, nil
+	}
+
+	now := time.Now()
+	memLocksMu.Lock()
+	defer memLocksMu.Unlock()
+	if exp, exists := memLocks[lockKey]; exists && now.Before(exp) {
+		return nil, false, nil
+	}
+	memLocks[lockKey] = now.Add(ttl)
+	return &CacheLock{key: lockKey, token: token}, true, nil
+}
+
+// Release frees the acquired lock safely.
+func (l *CacheLock) Release() {
+	if l == nil {
+		return
+	}
+	if l.redis != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		const luaRelease = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`
+		_ = l.redis.Eval(ctx, luaRelease, []string{l.key}, l.token).Err()
+		return
+	}
+	memLocksMu.Lock()
+	delete(memLocks, l.key)
+	memLocksMu.Unlock()
 }

@@ -1,7 +1,7 @@
 package helper
 
 import (
-	"crypto/md5"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -70,20 +70,20 @@ func URLFile(path string) string {
 	path = strings.TrimPrefix(path, "/")
 	publicPath := filepath.Join(basePath, "Web", "Public", path)
 
-	hash := fileMD5(publicPath)
+	hash := fileHash(publicPath)
 	if hash == "" {
 		return "/public/" + path
 	}
 	return fmt.Sprintf("/public/%s?v=%s", path, hash)
 }
 
-// fileMD5 menghitung MD5 hash dari file, return 8 char pertama atau "" jika gagal
-func fileMD5(filePath string) string {
+// fileHash menghitung 8 char pertama SHA-256 hash dari file, atau "" jika gagal
+func fileHash(filePath string) string {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
 		return ""
 	}
-	hash := md5.Sum(data)
+	hash := sha256.Sum256(data)
 	return fmt.Sprintf("%x", hash[:4])
 }
 

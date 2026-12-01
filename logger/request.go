@@ -44,6 +44,9 @@ func RequestMiddleware() gin.HandlerFunc {
 			"latency": fmt.Sprintf("%v", latency),
 			"bytes":   c.Writer.Size(),
 		}
+		if reqID := RequestID(c); reqID != "" {
+			ctx["request_id"] = reqID
+		}
 
 		msg := fmt.Sprintf("%s %s %d %v", method, path, status, latency)
 		writeLog(logLevel, msg, ctx)

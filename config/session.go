@@ -39,6 +39,20 @@ func (s *SessionManager) setCookie(w http.ResponseWriter, id string, maxAge int)
 	if w == nil {
 		return
 	}
+	existing := w.Header().Values("Set-Cookie")
+	if len(existing) > 0 {
+		prefix := s.cookieName + "="
+		filtered := make([]string, 0, len(existing))
+		for _, v := range existing {
+			if !strings.HasPrefix(v, prefix) {
+				filtered = append(filtered, v)
+			}
+		}
+		w.Header().Del("Set-Cookie")
+		for _, v := range filtered {
+			w.Header().Add("Set-Cookie", v)
+		}
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.cookieName,
 		Value:    id,

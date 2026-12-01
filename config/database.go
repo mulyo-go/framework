@@ -2,10 +2,13 @@ package config
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/glebarez/sqlite"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -43,6 +46,15 @@ func InitDatabases() {
 			sslMode := Env("DB_"+upper+"_SSLMODE", "disable")
 			dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s", host, port, user, pass, dbName, sslMode)
 			dialector = postgres.Open(dsn)
+		case "sqlite", "sqlite3":
+			dbPath := strings.TrimSpace(Env("DB_"+upper+"_PATH", dbName))
+			if dbPath == "" {
+				dbPath = filepath.Join("storage", "database.sqlite")
+			}
+			if dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
+				_ = os.MkdirAll(filepath.Dir(dbPath), 0755)
+			}
+			dialector = sqlite.Open(dbPath)
 		default:
 			continue
 		}

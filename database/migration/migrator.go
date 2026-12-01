@@ -228,13 +228,40 @@ func (m *Migrator) Reset() error {
 	return nil
 }
 
-// Fresh drops all tables and reruns all migrations
+// Fresh drops all tables in the database and reruns all migrations
 func (m *Migrator) Fresh() error {
-	fmt.Printf("[%s] Dropping all tables...\n", m.ConnectionName)
-	if err := m.Reset(); err != nil {
-		return err
+	if m.DB == nil {
+		return fmt.Errorf("database connection '%s' is nil", m.ConnectionName)
 	}
-	_ = schema.DropIfExists(m.DB, "migrations")
+	fmt.Printf("[%s] Dropping all tables...\n", m.ConnectionName)
+
+	tables, err := m.DB.Migrator().GetTables()
+	if err == nil && len(tables) > 0 {
+		driver := m.DB.Dialector.Name()
+		if driver == "mysql" {
+			_ = m.DB.Exec("SET FOREIGN_KEY_CHECKS = 0").Error
+		} else if driver == "sqlite" {
+			_ = m.DB.Exec("PRAGMA foreign_keys = OFF").Error
+		}
+		for _, tbl := range tables {
+			if driver == "postgres" {
+				_ = m.DB.Exec(fmt.Sprintf(`DROP TABLE IF EXISTS "%s" CASCADE`, tbl)).Error
+			} else {
+				_ = schema.DropIfExists(m.DB, tbl)
+			}
+		}
+		if driver == "mysql" {
+			_ = m.DB.Exec("SET FOREIGN_KEY_CHECKS = 1").Error
+		} else if driver == "sqlite" {
+			_ = m.DB.Exec("PRAGMA foreign_keys = ON").Error
+		}
+	} else {
+		if err := m.Reset(); err != nil {
+			return err
+		}
+		_ = schema.DropIfExists(m.DB, "migrations")
+	}
+
 	return m.RunPending()
 }
 

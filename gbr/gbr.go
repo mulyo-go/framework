@@ -20,15 +20,22 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/mulyo-go/framework/config"
 	helper "github.com/mulyo-go/framework/helper"
+	"github.com/mulyo-go/framework/i18n"
 	logger "github.com/mulyo-go/framework/logger"
 )
 
 var (
 	GlobalDataProvider func(c *gin.Context, data gin.H)
+	CanChecker         func(c *gin.Context, permission string) bool
 )
 
 func SetGlobalDataProvider(fn func(c *gin.Context, data gin.H)) {
 	GlobalDataProvider = fn
+}
+
+// SetCanChecker registers an authorization callback used by @can / @cannot directives.
+func SetCanChecker(fn func(c *gin.Context, permission string) bool) {
+	CanChecker = fn
 }
 
 func AddFunc(name string, fn any) {
@@ -121,6 +128,29 @@ var FuncMap = template.FuncMap{
 	"studly":     toStudly,
 	"slug":       toSlug,
 	"limit":      strLimit,
+	"trans":      func(locale, key string) string { return i18n.T(locale, key) },
+	"old": func(oldMap interface{}, field string, def ...string) string {
+		if m, ok := oldMap.(map[string]string); ok {
+			if v, exists := m[field]; exists {
+				return v
+			}
+		}
+		if m, ok := oldMap.(map[string]interface{}); ok {
+			if v, exists := m[field]; exists && v != nil {
+				return fmt.Sprintf("%v", v)
+			}
+		}
+		if len(def) > 0 {
+			return def[0]
+		}
+		return ""
+	},
+	"can": func(perms interface{}, permission string) bool {
+		if m, ok := perms.(map[string]bool); ok {
+			return m[permission]
+		}
+		return false
+	},
 	"contains":   strings.Contains,
 	"startsWith": strings.HasPrefix,
 	"endsWith":   strings.HasSuffix,
@@ -338,6 +368,41 @@ func enrichTemplateData(c *gin.Context, data gin.H) gin.H {
 				data["Flash"+helper.StrTitle(k)] = v
 			}
 			data["Flashes"] = flashes
+			if errs, ok := flashes["errors"]; ok && errs != nil {
+				if _, has := data["Errors"]; !has {
+					data["Errors"] = errs
+				}
+			}
+			if oldVals, ok := flashes["old"]; ok && oldVals != nil {
+				if _, has := data["Old"]; !has {
+					data["Old"] = oldVals
+				}
+			}
+		}
+	}
+
+	if _, ok := data["Errors"]; !ok {
+		data["Errors"] = map[string]string{}
+	}
+	if _, ok := data["Old"]; !ok {
+		data["Old"] = map[string]string{}
+	}
+	if _, ok := data["CSPNonce"]; !ok {
+		if nonce, exists := c.Get("csp_nonce"); exists {
+			data["CSPNonce"] = nonce
+		} else {
+			data["CSPNonce"] = ""
+		}
+	}
+	if _, ok := data["Locale"]; !ok {
+		data["Locale"] = i18n.Locale(c)
+	}
+	if CanChecker != nil {
+		if _, ok := data["Can"]; !ok {
+			checker := CanChecker
+			data["Can"] = func(permission string) bool {
+				return checker(c, permission)
+			}
 		}
 	}
 
@@ -554,6 +619,13 @@ func readViewContent(viewPath string) (string, error) {
 	var content []byte
 	var err error
 
+	// Prefer disk files when DISK_MODE=true (hot-reload in dev)
+	if config.Env("DISK_MODE", "false") == "true" {
+		if content, err = readFileWithFallback(viewPath); err == nil {
+			return string(content), nil
+		}
+	}
+
 	if useEmbed {
 		if strings.HasPrefix(viewPath, "Template/") {
 			content, err = templateFS.ReadFile(viewPath)
@@ -635,29 +707,26 @@ func prepareViewTemplate(viewPath string) (string, string, error) {
 func parseTemplateFile(fs embed.FS, path string, embedded bool) (*template.Template, error) {
 	baseName := filepath.Base(path)
 	root := template.New(baseName).Funcs(FuncMap)
-	var content string
-	if embedded {
-		rawContent, err := fs.ReadFile(path)
+	var rawContent []byte
+	var err error
+
+	diskMode := config.Env("DISK_MODE", "false") == "true"
+	if diskMode {
+		rawContent, err = readFileWithFallback(path)
+	}
+	if (!diskMode || err != nil) && embedded {
+		rawContent, err = fs.ReadFile(path)
 		if err != nil {
 			rawContent, err = readFileWithFallback(path)
 		}
-		if err != nil {
-			return nil, err
-		}
-		content = string(rawContent)
-		if _, err = root.Parse(content); err != nil {
-			return nil, err
-		}
-		if err = parseReferencedTemplates(root, content, map[string]bool{}); err != nil {
-			return nil, err
-		}
-		return root, nil
+	} else if !diskMode && !embedded {
+		rawContent, err = readFileWithFallback(path)
 	}
-	rawContent, err := readFileWithFallback(path)
 	if err != nil {
 		return nil, err
 	}
-	content = string(rawContent)
+
+	content := preprocessGbr(string(rawContent))
 	if _, err = root.Parse(content); err != nil {
 		return nil, err
 	}
@@ -669,6 +738,11 @@ func parseTemplateFile(fs embed.FS, path string, embedded bool) (*template.Templ
 
 func readTemplateContent(templatePath string) (string, error) {
 	templatePath = filepath.ToSlash(templatePath)
+	if config.Env("DISK_MODE", "false") == "true" {
+		if content, err := readFileWithFallback(filepath.FromSlash(templatePath)); err == nil {
+			return string(content), nil
+		}
+	}
 	if useEmbed {
 		content, err := templateFS.ReadFile(templatePath)
 		if err != nil {

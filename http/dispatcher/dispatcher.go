@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"fmt"
 	"log"
+	"net/http"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -20,6 +21,16 @@ var paramRouteRegistry = make(map[string]string)
 // paramNameRegistry menyimpan mapping nama→index per method.
 // key: "Module.Controller.Method" → {"category": 0, "id": 1}
 var paramNameRegistry = make(map[string]map[string]int)
+
+// methodConstraintRegistry menyimpan allowed HTTP methods per action.
+// key: "Module.Controller.Method" → {"POST": true}
+var methodConstraintRegistry = make(map[string]map[string]bool)
+
+// ControllerMiddleware dapat diimplementasikan oleh controller untuk memasang middleware
+// pada seluruh action yang di-dispatch ke controller tersebut.
+type ControllerMiddleware interface {
+	Middlewares() []gin.HandlerFunc
+}
 
 type requestContextSetter interface {
 	SetRequestContext(c *gin.Context, module, controller, action string)
@@ -187,6 +198,18 @@ func RegisterController(controller interface{}) {
 		}
 		paramRouteRegistry[paramKey] = routePattern
 		paramNameRegistry[paramKey] = names
+
+		if methodTag := strings.TrimSpace(field.Tag.Get("method")); methodTag != "" {
+			allowed := make(map[string]bool)
+			for _, m := range strings.Split(methodTag, ",") {
+				if upper := strings.ToUpper(strings.TrimSpace(m)); upper != "" {
+					allowed[upper] = true
+				}
+			}
+			if len(allowed) > 0 {
+				methodConstraintRegistry[paramKey] = allowed
+			}
+		}
 	}
 }
 
@@ -251,6 +274,25 @@ func Dispatch(c *gin.Context, moduleName, controllerName, methodName string) boo
 		file, line := fn.FileLine(m.Pointer())
 		c.Set("trace.at", fmt.Sprintf("%s:%d", filepath.Base(file), line))
 	}
+
+	if allowed, constrained := methodConstraintRegistry[key+"."+methodName]; constrained {
+		if c.Request != nil && !allowed[strings.ToUpper(c.Request.Method)] {
+			c.AbortWithStatus(http.StatusMethodNotAllowed)
+			return true
+		}
+	}
+
+	if mwProvider, ok := v.Interface().(ControllerMiddleware); ok {
+		for _, mw := range mwProvider.Middlewares() {
+			if mw != nil {
+				mw(c)
+				if c.IsAborted() {
+					return true
+				}
+			}
+		}
+	}
+
 	m.Call([]reflect.Value{reflect.ValueOf(c)})
 	return true
 }
