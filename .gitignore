@@ -8,6 +8,7 @@
 .env
 storage/logs/*
 !storage/logs/.gitkeep
+config/storage/
 vendor/
 .DS_Store
 .idea/
