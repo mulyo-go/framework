@@ -30,12 +30,21 @@ func (c *MakeSeederConsole) Description() string {
 }
 
 func (c *MakeSeederConsole) Run(args []string) error {
-	if len(args) == 0 {
+	var name string
+	var force bool
+	for _, a := range args {
+		a = strings.TrimSpace(a)
+		if a == "--force" || a == "-f" {
+			force = true
+		} else if !strings.HasPrefix(a, "-") && name == "" {
+			name = a
+		}
+	}
+	if name == "" {
 		PrintCommandHelp(c.Name())
-		return fmt.Errorf("seeder name is required (contoh: app.exe make:seeder ProductSeeder)")
+		return fmt.Errorf("seeder name is required (contoh: mulyo-go make:seeder ProductSeeder)")
 	}
 
-	name := strings.TrimSpace(args[0])
 	if !strings.HasSuffix(name, "Seeder") {
 		name += "Seeder"
 	}
@@ -44,6 +53,11 @@ func (c *MakeSeederConsole) Run(args []string) error {
 	_ = os.MkdirAll(seedersDir, 0755)
 
 	filePath := filepath.Join(seedersDir, name+".go")
+	if !force {
+		if _, err := os.Stat(filePath); err == nil {
+			return fmt.Errorf("file seeder sudah ada: %s (gunakan --force untuk menimpa)", filePath)
+		}
+	}
 
 	template := fmt.Sprintf(`package seeders
 

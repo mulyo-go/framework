@@ -42,7 +42,6 @@ func (c *SeedConsole) Run(args []string) error {
 	}
 
 	config.Load()
-	config.InitDatabases()
 
 	var targetDB *gorm.DB
 	connName := "default"

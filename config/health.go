@@ -51,6 +51,11 @@ func CheckConnectionsStatus() {
 	}
 
 	// 2. Cek Redis
+	if !IsRedisEnabled() {
+		fmt.Println("ℹ️  Redis dinonaktifkan (REDIS_ENABLED=false, menggunakan in-memory cache/session)")
+		return
+	}
+
 	redisConfigs := []struct {
 		Name    string
 		Client  *redis.Client
@@ -63,15 +68,14 @@ func CheckConnectionsStatus() {
 		{"CSRF", RedisCSRFClient, "REDIS_CSRF_HOST", "REDIS_CSRF_PORT"},
 	}
 
+	hasRedis := false
 	for _, rc := range redisConfigs {
-		host := Env(rc.HostKey, "")
-		port := Env(rc.PortKey, "6379")
-		if host == "" && rc.HostKey != "REDIS_HOST" {
+		host := strings.TrimSpace(Env(rc.HostKey, ""))
+		port := strings.TrimSpace(Env(rc.PortKey, "6379"))
+		if host == "" {
 			continue
 		}
-		if host == "" {
-			host = "127.0.0.1"
-		}
+		hasRedis = true
 
 		if rc.Client == nil {
 			fmt.Printf("❌ Koneksi Redis %s (%s:%s) GAGAL / non-aktif\n", rc.Name, host, port)
@@ -80,5 +84,8 @@ func CheckConnectionsStatus() {
 		} else {
 			fmt.Printf("✅ Koneksi Redis %s (%s:%s) BERHASIL\n", rc.Name, host, port)
 		}
+	}
+	if !hasRedis {
+		fmt.Println("ℹ️  Redis tidak dikonfigurasi di .env (menggunakan in-memory cache/session)")
 	}
 }

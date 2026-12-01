@@ -30,12 +30,21 @@ func (c *MakeCommandConsole) Description() string {
 }
 
 func (c *MakeCommandConsole) Run(args []string) error {
-	if len(args) == 0 {
+	var rawName string
+	var force bool
+	for _, a := range args {
+		a = strings.TrimSpace(a)
+		if a == "--force" || a == "-f" {
+			force = true
+		} else if !strings.HasPrefix(a, "-") && rawName == "" {
+			rawName = a
+		}
+	}
+	if rawName == "" {
 		PrintCommandHelp(c.Name())
-		return fmt.Errorf("command name is required (contoh: app.exe make:command SyncStock)")
+		return fmt.Errorf("command name is required (contoh: mulyo-go make:command SyncStock)")
 	}
 
-	rawName := strings.TrimSpace(args[0])
 	structName := rawName
 	if !strings.HasSuffix(structName, "Console") {
 		structName += "Console"
@@ -49,6 +58,11 @@ func (c *MakeCommandConsole) Run(args []string) error {
 	_ = os.MkdirAll(dir, 0755)
 
 	filePath := filepath.Join(dir, structName+".go")
+	if !force {
+		if _, err := os.Stat(filePath); err == nil {
+			return fmt.Errorf("file command sudah ada: %s (gunakan --force untuk menimpa)", filePath)
+		}
+	}
 
 	template := fmt.Sprintf(`package console
 

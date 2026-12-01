@@ -45,7 +45,6 @@ func (c *MigrateConsole) Run(args []string) error {
 	}
 
 	config.Load()
-	config.InitDatabases()
 
 	var targetDBs map[string]*gorm.DB
 	if *dbFlag != "" {

@@ -10,16 +10,14 @@ import (
 )
 
 var (
-	assetURLs   map[string]string
-	assetOnce   sync.Once
-	assetFS     fs.FS
-	assetPrefix string // "Web/Public" or "Web/Public/assets"
+	assetURLs map[string]string
+	assetOnce sync.Once
+	assetFS   fs.FS
 )
 
 // SetAssetFS menyetel FS dan prefix untuk precompute asset URLs
-func SetAssetFS(f fs.FS, prefix string) {
+func SetAssetFS(f fs.FS, _ string) {
 	assetFS = f
-	assetPrefix = prefix
 }
 
 // BuildAssetURLs membangun map path → URL dengan cache busting MD5
@@ -72,19 +70,17 @@ func BuildAssetURLs() map[string]string {
 // GetAssetURL mengembalikan URL asset dengan cache busting
 // Contoh: GetAssetURL("assets/media/logos/favicon.ico") → "/public/assets/media/logos/favicon.ico?v=abc123"
 func GetAssetURL(path string) string {
-	if assetURLs == nil {
-		BuildAssetURLs()
-	}
+	urls := BuildAssetURLs()
 
 	path = strings.TrimPrefix(path, "/")
 
 	// Coba exact match
-	if url, ok := assetURLs[path]; ok {
+	if url, ok := urls[path]; ok {
 		return url
 	}
 
 	// Fallback: tanpa prefix
-	if url, ok := assetURLs["assets/"+path]; ok {
+	if url, ok := urls["assets/"+path]; ok {
 		return url
 	}
 
@@ -94,8 +90,5 @@ func GetAssetURL(path string) string {
 
 // AssetURLs mengembalikan map asset URLs untuk digunakan di templates
 func AssetURLs() map[string]string {
-	if assetURLs == nil {
-		BuildAssetURLs()
-	}
-	return assetURLs
+	return BuildAssetURLs()
 }

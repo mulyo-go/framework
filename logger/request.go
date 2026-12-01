@@ -10,7 +10,9 @@ import (
 
 func RequestID(c *gin.Context) string {
 	if id, exists := c.Get("request_id"); exists {
-		return id.(string)
+		if s, ok := id.(string); ok {
+			return s
+		}
 	}
 	return ""
 }

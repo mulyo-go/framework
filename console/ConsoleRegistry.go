@@ -56,12 +56,12 @@ func Execute(args []string) int {
 	cmd, ok := registry[cmdName]
 	if !ok {
 		PrintUnknown(cmdName)
-		return 0
+		return 1
 	}
 
 	if err := cmd.Run(args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
-		return 0
+		return 1
 	}
 	return 0
 }

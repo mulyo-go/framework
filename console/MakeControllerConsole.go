@@ -42,6 +42,7 @@ func (c *MakeControllerConsole) Run(args []string) error {
 	var rawName string
 	var moduleName string
 	var isResource bool
+	var force bool
 
 	for i := 0; i < len(args); i++ {
 		arg := strings.TrimSpace(args[i])
@@ -56,6 +57,8 @@ func (c *MakeControllerConsole) Run(args []string) error {
 			moduleName = strings.TrimSpace(strings.SplitN(arg, "=", 2)[1])
 		} else if arg == "--resource" || arg == "-r" || arg == "--crud" {
 			isResource = true
+		} else if arg == "--force" || arg == "-f" {
+			force = true
 		} else if !strings.HasPrefix(arg, "-") && rawName == "" {
 			rawName = arg
 		}
@@ -102,6 +105,15 @@ func (c *MakeControllerConsole) Run(args []string) error {
 	_ = os.MkdirAll(targetDir, 0755)
 	filePath := filepath.Join(targetDir, ctrlName+".go")
 
+	rootModule := getRootModuleName()
+	baseCtrlImport := rootModule + "/app/Http/Controllers"
+
+	if !force {
+		if _, err := os.Stat(filePath); err == nil {
+			return fmt.Errorf("controller file already exists: %s (use --force to overwrite)", filePath)
+		}
+	}
+
 	var content string
 	if isResource {
 		viewRelPrefix := moduleName + "/View/" + baseName
@@ -115,7 +127,7 @@ func (c *MakeControllerConsole) Run(args []string) error {
 			"import (\n" +
 			"\t\"net/http\"\n" +
 			"\t\"strconv\"\n\n" +
-			"\tcontrollers \"mulyo-go/app/Http/Controllers\"\n" +
+			"\tcontrollers \"" + baseCtrlImport + "\"\n" +
 			"\tdispatcher \"github.com/mulyo-go/framework/http/dispatcher\"\n" +
 			"\t\"github.com/gin-gonic/gin\"\n" +
 			")\n\n" +
@@ -184,7 +196,7 @@ func (c *MakeControllerConsole) Run(args []string) error {
 		content = "package " + pkgName + "\n\n" +
 			"import (\n" +
 			"\t\"net/http\"\n\n" +
-			"\tcontrollers \"mulyo-go/app/Http/Controllers\"\n" +
+			"\tcontrollers \"" + baseCtrlImport + "\"\n" +
 			"\tdispatcher \"github.com/mulyo-go/framework/http/dispatcher\"\n" +
 			"\t\"github.com/gin-gonic/gin\"\n" +
 			")\n\n" +

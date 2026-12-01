@@ -2,6 +2,8 @@ package helper
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/mulyo-go/framework/config"
 
@@ -74,6 +76,15 @@ func ResponseValidation(c *gin.Context, errors map[string]string) {
 
 // Paginated response
 func ResponsePaginated(c *gin.Context, message string, data interface{}, page, perPage, total int) {
+	if page < 1 {
+		page = 1
+	}
+	if perPage <= 0 {
+		perPage = 10
+	}
+	if total < 0 {
+		total = 0
+	}
 	totalPages := total / perPage
 	if total%perPage > 0 {
 		totalPages++
@@ -112,13 +123,31 @@ func ResponseRedirect(c *gin.Context, url string, flashType string, message stri
 	c.Abort()
 }
 
-// RedirectBack - redirect ke halaman sebelumnya
+// RedirectBack - redirect ke halaman sebelumnya (aman dari Open Redirect)
 func ResponseRedirectBack(c *gin.Context, defaultUrl string, flashType string, message string) {
-	referer := c.Request.Header.Get("Referer")
-	if referer == "" {
-		referer = defaultUrl
+	referer := strings.TrimSpace(c.Request.Header.Get("Referer"))
+	target := defaultUrl
+	if referer != "" && isSafeRedirectURL(c, referer) {
+		target = referer
 	}
-	ResponseRedirect(c, referer, flashType, message)
+	ResponseRedirect(c, target, flashType, message)
+}
+
+func isSafeRedirectURL(c *gin.Context, raw string) bool {
+	if strings.HasPrefix(raw, "//") {
+		return false
+	}
+	if strings.HasPrefix(raw, "/") {
+		return true
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	return strings.EqualFold(u.Host, c.Request.Host)
 }
 
 

@@ -2,7 +2,17 @@ package helper
 
 import (
 	"crypto/rand"
+	"regexp"
 	"strings"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
+)
+
+var (
+	camelFirstCapRe = regexp.MustCompile("(.)([A-Z][a-z]+)")
+	camelAllCapRe   = regexp.MustCompile("([a-z0-9])([A-Z])")
+	titleCaser      = cases.Title(language.Und)
 )
 
 // StrUpper mengubah string ke uppercase.
@@ -17,7 +27,7 @@ func StrLower(s string) string {
 
 // StrTitle mengubah string ke title case.
 func StrTitle(s string) string {
-	return strings.Title(s) // deprecated but simple
+	return titleCaser.String(s)
 }
 
 // StrUcfirst huruf pertama uppercase.
@@ -25,17 +35,34 @@ func StrUcfirst(s string) string {
 	if s == "" {
 		return s
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	runes := []rune(s)
+	return strings.ToUpper(string(runes[:1])) + string(runes[1:])
 }
 
-// StrKebab mengubah string ke kebab-case.
+// StrKebab mengubah string (termasuk camelCase/PascalCase) ke kebab-case.
 func StrKebab(s string) string {
-	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), " ", "-")
+	s = strings.TrimSpace(s)
+	s = camelFirstCapRe.ReplaceAllString(s, "${1}-${2}")
+	s = camelAllCapRe.ReplaceAllString(s, "${1}-${2}")
+	s = strings.ReplaceAll(s, "_", "-")
+	s = strings.ReplaceAll(s, " ", "-")
+	for strings.Contains(s, "--") {
+		s = strings.ReplaceAll(s, "--", "-")
+	}
+	return strings.ToLower(strings.Trim(s, "-"))
 }
 
-// StrSnake mengubah string ke snake_case.
+// StrSnake mengubah string (termasuk camelCase/PascalCase) ke snake_case.
 func StrSnake(s string) string {
-	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), " ", "_")
+	s = strings.TrimSpace(s)
+	s = camelFirstCapRe.ReplaceAllString(s, "${1}_${2}")
+	s = camelAllCapRe.ReplaceAllString(s, "${1}_${2}")
+	s = strings.ReplaceAll(s, "-", "_")
+	s = strings.ReplaceAll(s, " ", "_")
+	for strings.Contains(s, "__") {
+		s = strings.ReplaceAll(s, "__", "_")
+	}
+	return strings.ToLower(strings.Trim(s, "_"))
 }
 
 // StrCamel mengubah string ke camelCase.
@@ -77,15 +104,19 @@ func StrSlug(s string) string {
 	return s2
 }
 
-// StrLimit memotong string ke panjang tertentu dengan suffix.
+// StrLimit memotong string ke panjang rune tertentu dengan suffix (aman UTF-8).
 func StrLimit(s string, length int, suffix string) string {
-	if len(s) <= length {
+	if length <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= length {
 		return s
 	}
 	if suffix == "" {
 		suffix = "..."
 	}
-	return s[:length] + suffix
+	return string(runes[:length]) + suffix
 }
 
 // StrContains mengecek apakah string mengandung substring.
@@ -227,9 +258,14 @@ func StrPadRight(s string, length int, pad string) string {
 
 // StrRandom menghasilkan string random sepanjang length menggunakan crypto/rand.
 func StrRandom(length int) string {
+	if length <= 0 {
+		return ""
+	}
 	const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	b := make([]byte, length)
-	_, _ = rand.Read(b)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
 	for i := range b {
 		b[i] = letters[int(b[i])%len(letters)]
 	}

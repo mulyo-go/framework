@@ -20,8 +20,10 @@ type memoryItem struct {
 }
 
 type MemoryCache struct {
-	mu    sync.RWMutex
-	items map[string]memoryItem
+	mu       sync.RWMutex
+	items    map[string]memoryItem
+	stop     chan struct{}
+	stopOnce sync.Once
 }
 
 var Cache CacheStore
@@ -30,24 +32,37 @@ var SessionCache CacheStore
 func NewMemoryCache() *MemoryCache {
 	mc := &MemoryCache{
 		items: make(map[string]memoryItem),
+		stop:  make(chan struct{}),
 	}
 	// Jalankan cleanup goroutine tiap 1 menit
 	go mc.cleanup()
 	return mc
 }
 
+// Close menghentikan background cleanup goroutine pada MemoryCache.
+func (m *MemoryCache) Close() {
+	m.stopOnce.Do(func() {
+		close(m.stop)
+	})
+}
+
 func (m *MemoryCache) cleanup() {
 	ticker := time.NewTicker(1 * time.Minute)
 	defer ticker.Stop()
-	for range ticker.C {
-		m.mu.Lock()
-		now := time.Now()
-		for key, item := range m.items {
-			if now.After(item.expiration) {
-				delete(m.items, key)
+	for {
+		select {
+		case <-m.stop:
+			return
+		case <-ticker.C:
+			m.mu.Lock()
+			now := time.Now()
+			for key, item := range m.items {
+				if now.After(item.expiration) {
+					delete(m.items, key)
+				}
 			}
+			m.mu.Unlock()
 		}
-		m.mu.Unlock()
 	}
 }
 

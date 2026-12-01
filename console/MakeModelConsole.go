@@ -34,6 +34,7 @@ func (c *MakeModelConsole) Run(args []string) error {
 	var moduleName string
 	var tableName string
 	var withMigration bool
+	var force bool
 
 	for i := 0; i < len(args); i++ {
 		arg := strings.TrimSpace(args[i])
@@ -53,6 +54,8 @@ func (c *MakeModelConsole) Run(args []string) error {
 			tableName = strings.TrimSpace(strings.SplitN(arg, "=", 2)[1])
 		} else if arg == "--migration" || arg == "-mig" {
 			withMigration = true
+		} else if arg == "--force" || arg == "-f" {
+			force = true
 		} else if !strings.HasPrefix(arg, "-") && rawName == "" {
 			rawName = arg
 		}
@@ -60,7 +63,7 @@ func (c *MakeModelConsole) Run(args []string) error {
 
 	if rawName == "" {
 		PrintCommandHelp(c.Name())
-		return fmt.Errorf("model name is required (contoh: app.exe make:model Product -m Kasir -t products)")
+		return fmt.Errorf("model name is required (contoh: mulyo-go make:model Product -m Kasir -t products)")
 	}
 
 	modelName := rawName
@@ -80,6 +83,11 @@ func (c *MakeModelConsole) Run(args []string) error {
 
 	_ = os.MkdirAll(targetDir, 0755)
 	filePath := filepath.Join(targetDir, modelName+".go")
+	if !force {
+		if _, err := os.Stat(filePath); err == nil {
+			return fmt.Errorf("file model sudah ada: %s (gunakan --force untuk menimpa)", filePath)
+		}
+	}
 
 	q := string(rune(96)) // backtick
 	lines := []string{

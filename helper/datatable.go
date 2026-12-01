@@ -134,6 +134,9 @@ func (dt *DataTable) applyTempSearch(db *gorm.DB) *gorm.DB {
 		}
 
 		col := escapeColumn(key)
+		if col == "" {
+			continue
+		}
 
 		switch operator {
 		case "BETWEEN", "NOT BETWEEN":
@@ -246,7 +249,8 @@ func (dt *DataTable) applyTempSearch(db *gorm.DB) *gorm.DB {
 					startFormatted, endFormatted,
 					value)
 			} else {
-				db = db.Where(col+" "+operator+" ?", value)
+				safeOp := normalizeComparisonOperator(operator)
+				db = db.Where(col+" "+safeOp+" ?", value)
 			}
 		}
 	}
@@ -280,14 +284,17 @@ func (dt *DataTable) applyRawWhere(db *gorm.DB) *gorm.DB {
 	operator := strings.ToUpper(strings.TrimSpace(matches[2]))
 	value := strings.TrimSpace(matches[3])
 
-	// Validasi kolom terhadap whitelist
-	if len(dt.allowedRawColumns) > 0 && !dt.allowedRawColumns[column] {
+	// Validasi kolom terhadap whitelist (default-deny jika whitelist belum diset)
+	if len(dt.allowedRawColumns) == 0 || !dt.allowedRawColumns[column] {
 		// Kolom tidak ada di whitelist, skip filter
 		return db
 	}
 
 	// Gunakan escapeColumn untuk membungkus nama kolom dengan backtick
 	escapedCol := escapeColumn(column)
+	if escapedCol == "" {
+		return db
+	}
 
 	// Bangun query parameterized
 	switch operator {
@@ -308,7 +315,11 @@ func (dt *DataTable) applyGlobalSearch(db *gorm.DB) *gorm.DB {
 	var conditions []string
 	var args []interface{}
 	for _, col := range dt.search {
-		conditions = append(conditions, escapeColumn(col)+" LIKE ?")
+		escaped := escapeColumn(col)
+		if escaped == "" {
+			continue
+		}
+		conditions = append(conditions, escaped+" LIKE ?")
 		args = append(args, "%"+searchValue+"%")
 	}
 
@@ -328,7 +339,11 @@ func (dt *DataTable) applyInSearch(db *gorm.DB) *gorm.DB {
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
-	return db.Where(escapeColumn(inField)+" IN ?", parts)
+	escapedField := escapeColumn(inField)
+	if escapedField == "" {
+		return db
+	}
+	return db.Where(escapedField+" IN ?", parts)
 }
 
 func (dt *DataTable) applySort(db *gorm.DB) *gorm.DB {
@@ -345,7 +360,11 @@ func (dt *DataTable) applySort(db *gorm.DB) *gorm.DB {
 			if col == "" {
 				continue
 			}
-			db = db.Order(escapeColumn(col) + " " + normalizeDir(o.Dir))
+			escapedCol := escapeColumn(col)
+			if escapedCol == "" {
+				continue
+			}
+			db = db.Order(escapedCol + " " + normalizeDir(o.Dir))
 		}
 		return db
 	}
@@ -354,7 +373,11 @@ func (dt *DataTable) applySort(db *gorm.DB) *gorm.DB {
 	tempSort := extractMap(dt.ctx, "tempSort")
 	if len(tempSort) > 0 {
 		for col, dir := range tempSort {
-			db = db.Order(escapeColumn(col) + " " + normalizeDir(dir))
+			escapedCol := escapeColumn(col)
+			if escapedCol == "" {
+				continue
+			}
+			db = db.Order(escapedCol + " " + normalizeDir(dir))
 		}
 		return db
 	}
@@ -362,7 +385,11 @@ func (dt *DataTable) applySort(db *gorm.DB) *gorm.DB {
 	// default sort
 	if len(dt.sort) > 0 {
 		for col, dir := range dt.sort {
-			db = db.Order(escapeColumn(col) + " " + normalizeDir(dir))
+			escapedCol := escapeColumn(col)
+			if escapedCol == "" {
+				continue
+			}
+			db = db.Order(escapedCol + " " + normalizeDir(dir))
 		}
 	}
 	return db
@@ -500,11 +527,30 @@ func normalizeDir(dir string) string {
 	return "ASC"
 }
 
-// escapeColumn membungkus setiap bagian nama kolom dengan backtick,
-// mirip behavior PHP: `table`.`column`.
+var validIdentifierPartRe = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+
+func normalizeComparisonOperator(op string) string {
+	switch strings.ToUpper(strings.TrimSpace(op)) {
+	case "=", "!=", "<>", ">", ">=", "<", "<=":
+		return strings.ToUpper(strings.TrimSpace(op))
+	default:
+		return "="
+	}
+}
+
+// escapeColumn memvalidasi dan membungkus setiap bagian nama kolom dengan backtick,
+// mengembalikan string kosong jika identifier tidak valid (mencegah SQL injection).
 func escapeColumn(key string) string {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return ""
+	}
 	parts := strings.Split(key, ".")
 	for i, p := range parts {
+		p = strings.TrimSpace(p)
+		if !validIdentifierPartRe.MatchString(p) {
+			return ""
+		}
 		parts[i] = "`" + p + "`"
 	}
 	return strings.Join(parts, ".")

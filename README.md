@@ -35,7 +35,7 @@
 - ⚡ **Auto-Dispatcher & Conventional Routing**: No need to write hundreds of manual route definitions. Conventions map `/module/controller/action` automatically with struct tag parameter matching (`_Get`, `_Edit`).
 - 📊 **Server-Side DataTables**: Production-ready `helper.NewDataTable` with global search, column sorting, date-range filtering, and whitelist security.
 - 🛠️ **Artisan CLI Tooling (`mulyo-go`)**: Rich CLI with code generators (`make:controller`, `make:model`, `make:migration`, `make:command`), live hot-reload (`mulyo-go dev`, `mulyo-go serve -w -d`), and database migrator.
-- 🗄️ **Multi-Database Connection Pools**: First-class support for MySQL, PostgreSQL, SQLite, and Redis caching.
+- 🗄️ **Multi-Database Connection Pools**: First-class support for MySQL, PostgreSQL, and optional Redis caching.
 - 🔒 **Security & CSRF Protection**: Built-in CSRF token generation/validation, password hashing (Bcrypt), XSS sanitization, and session guards.
 - 📝 **Structured Logging**: Minute-based rolling logs, request tracing, and panic recovery.
 
@@ -112,9 +112,8 @@ mulyo-go migrate --rollback
 mulyo-go db:seed
 mulyo-go db:seed -class ProductSeeder
 
-# Inspect and synchronize routes
+# Inspect registered routes
 mulyo-go route:list
-mulyo-go route:generate
 ```
 
 ---

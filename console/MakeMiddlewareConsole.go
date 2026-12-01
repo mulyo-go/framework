@@ -30,16 +30,30 @@ func (c *MakeMiddlewareConsole) Description() string {
 }
 
 func (c *MakeMiddlewareConsole) Run(args []string) error {
-	if len(args) == 0 {
+	var name string
+	var force bool
+	for _, a := range args {
+		a = strings.TrimSpace(a)
+		if a == "--force" || a == "-f" {
+			force = true
+		} else if !strings.HasPrefix(a, "-") && name == "" {
+			name = a
+		}
+	}
+	if name == "" {
 		PrintCommandHelp(c.Name())
-		return fmt.Errorf("middleware name is required (contoh: app.exe make:middleware CheckRole)")
+		return fmt.Errorf("middleware name is required (contoh: mulyo-go make:middleware CheckRole)")
 	}
 
-	name := strings.TrimSpace(args[0])
 	dir := filepath.Join("app", "Http", "Middleware")
 	_ = os.MkdirAll(dir, 0755)
 
 	filePath := filepath.Join(dir, strings.ToLower(name)+".go")
+	if !force {
+		if _, err := os.Stat(filePath); err == nil {
+			return fmt.Errorf("file middleware sudah ada: %s (gunakan --force untuk menimpa)", filePath)
+		}
+	}
 
 	template := fmt.Sprintf(`package middleware
 

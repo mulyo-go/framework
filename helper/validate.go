@@ -1,13 +1,20 @@
 package helper
 
 import (
+	"errors"
 	"fmt"
+	"html"
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-var validate = validator.New()
+var (
+	validate      = validator.New()
+	scriptBlockRe = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script>`)
+	styleBlockRe  = regexp.MustCompile(`(?is)<style\b[^>]*>.*?</style>`)
+)
 
 // ValidationError representasi error validasi
 type ValidationError struct {
@@ -18,20 +25,28 @@ type ValidationError struct {
 
 // ValidateStruct validasi struct dengan tag validate
 func ValidateStruct(s interface{}) []ValidationError {
+	if s == nil {
+		return []ValidationError{{Field: "", Tag: "invalid", Message: "input validasi tidak boleh kosong"}}
+	}
 	err := validate.Struct(s)
 	if err == nil {
 		return nil
 	}
 
-	var errors []ValidationError
-	for _, err := range err.(validator.ValidationErrors) {
-		errors = append(errors, ValidationError{
-			Field:   err.Field(),
-			Tag:     err.Tag(),
-			Message: formatMessage(err),
+	var valErrs validator.ValidationErrors
+	if !errors.As(err, &valErrs) {
+		return []ValidationError{{Field: "", Tag: "invalid", Message: err.Error()}}
+	}
+
+	var errs []ValidationError
+	for _, fe := range valErrs {
+		errs = append(errs, ValidationError{
+			Field:   fe.Field(),
+			Tag:     fe.Tag(),
+			Message: formatMessage(fe),
 		})
 	}
-	return errors
+	return errs
 }
 
 // formatMessage format pesan error jadi user-friendly
@@ -81,22 +96,28 @@ func SanitizeString(s string) string {
 	return s
 }
 
-// SanitizeHTML menghapus semua tag HTML
+// SanitizeHTML menghapus blok script/style, semua tag HTML, dan meng-escape sisa karakter HTML berbahaya
 func SanitizeHTML(s string) string {
 	s = SanitizeString(s)
-	// Simple tag removal
-	for {
-		start := strings.Index(s, "<")
-		if start == -1 {
-			break
+	s = scriptBlockRe.ReplaceAllString(s, "")
+	s = styleBlockRe.ReplaceAllString(s, "")
+	var b strings.Builder
+	b.Grow(len(s))
+	inTag := false
+	for _, r := range s {
+		if r == '<' {
+			inTag = true
+			continue
 		}
-		end := strings.Index(s[start:], ">")
-		if end == -1 {
-			break
+		if r == '>' {
+			inTag = false
+			continue
 		}
-		s = s[:start] + s[start+end+1:]
+		if !inTag {
+			b.WriteRune(r)
+		}
 	}
-	return s
+	return html.EscapeString(strings.TrimSpace(b.String()))
 }
 
 // IsEmpty mengecek apakah string kosong setelah trim

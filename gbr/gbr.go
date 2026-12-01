@@ -113,7 +113,7 @@ var FuncMap = template.FuncMap{
 	// --- String & Text Functions ---
 	"upper":      strings.ToUpper,
 	"lower":      strings.ToLower,
-	"title":      strings.Title,
+	"title":      helper.StrTitle,
 	"ucfirst":    ucfirst,
 	"kebab":      toKebab,
 	"snake":      toSnake,
@@ -335,7 +335,7 @@ func enrichTemplateData(c *gin.Context, data gin.H) gin.H {
 		}
 		if flashes := sess.GetFlashes(); len(flashes) > 0 {
 			for k, v := range flashes {
-				data["Flash"+strings.Title(k)] = v
+				data["Flash"+helper.StrTitle(k)] = v
 			}
 			data["Flashes"] = flashes
 		}
@@ -851,6 +851,9 @@ func Render(c *gin.Context, name string, data gin.H) {
 					clone.AddParseTree(tmpl.Name(), tmpl.Tree)
 				}
 				err = clone.ExecuteTemplate(c.Writer, filepath.Base(viewPath), data)
+				if err != nil {
+					logger.Errorf("gbr render error (%s): %v", viewPath, err)
+				}
 				return
 			}
 		} else {

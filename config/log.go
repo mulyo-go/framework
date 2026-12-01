@@ -173,7 +173,10 @@ func (w *minuteFileWriter) Write(p []byte) (int, error) {
 
 // utils.FileWithLineNum replacement untuk mencari caller file
 func getCaller(skip int) string {
-	for i := 2; i < 15; i++ {
+	if skip < 2 {
+		skip = 2
+	}
+	for i := skip; i < skip+15; i++ {
 		_, file, line, ok := runtime.Caller(i)
 		if ok && (!strings.Contains(file, "gorm.io") && !strings.Contains(file, "config/log.go")) {
 			return fmt.Sprintf("%s:%d", filepath.Base(file), line)
@@ -260,7 +263,7 @@ func (l *GormErrorLogger) Trace(ctx context.Context, begin time.Time, fc func() 
 	}
 }
 
-// GetGormLogger mengembalikan custom logger untuk GORM
+// GetGormLogger mengembalikan custom logger untuk GORM dengan log rotation (lumberjack)
 func GetGormLogger(connectionName string) gormlogger.Interface {
 	if !QueryLogConfig.Enabled {
 		return gormlogger.Default.LogMode(gormlogger.Silent)
@@ -270,9 +273,17 @@ func GetGormLogger(connectionName string) gormlogger.Interface {
 	queryDir := filepath.Dir(QueryLogConfig.Filename)
 	_ = os.MkdirAll(queryDir, 0755)
 
+	queryWriter := &lumberjack.Logger{
+		Filename:   QueryLogConfig.Filename,
+		MaxSize:    QueryLogConfig.MaxSize,
+		MaxBackups: QueryLogConfig.MaxBackups,
+		MaxAge:     QueryLogConfig.MaxAge,
+		Compress:   QueryLogConfig.Compress,
+	}
+
 	return &GormErrorLogger{
 		ConnectionName: connectionName,
-		QueryLogger:    log.New(newMinuteFileWriter(queryDir, "query"), "", log.LstdFlags),
+		QueryLogger:    log.New(queryWriter, "", log.LstdFlags),
 		ErrorLogger:    log.New(GetErrorLoggerWriter(), "", log.LstdFlags),
 		SlowThreshold:  QueryLogConfig.SlowThreshold,
 		LogLevel:       QueryLogConfig.LogLevel,

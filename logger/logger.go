@@ -27,18 +27,22 @@ var levelPriority = map[string]int{
 	LevelFatal:   4,
 }
 
+type cachedLogFile struct {
+	date string
+	file *os.File
+}
+
 var (
 	logDir     string
-	minLevel   string
+	minLevel   = LevelDebug
 	mu         sync.Mutex
-	consoleLog bool
+	consoleLog = true
+	dirReady   bool
+	openFiles  = make(map[string]*cachedLogFile)
 )
 
 func init() {
 	logDir = findProjectRoot()
-	minLevel = LevelDebug
-	consoleLog = true
-	os.MkdirAll(logDir, 0755)
 }
 
 // findProjectRoot mencari root project dari cwd dengan cara navigasi ke atas sampai menemukan go.mod
@@ -56,22 +60,25 @@ func findProjectRoot() string {
 		dir = parent
 	}
 
-	// Fallback: relatif
 	return filepath.Join("storage", "logs")
 }
 
 func SetLevel(level string) {
-	minLevel = level
+	mu.Lock()
+	minLevel = strings.ToLower(strings.TrimSpace(level))
+	mu.Unlock()
 }
 
 func SetDir(dir string) {
-	// Jika path relatif, jadikan absolut dari project root
 	if !filepath.IsAbs(dir) {
 		root, _ := findProjectRootAbs()
 		dir = filepath.Join(root, dir)
 	}
+	mu.Lock()
+	closeAllFilesLocked()
 	logDir = dir
-	os.MkdirAll(dir, 0755)
+	dirReady = false
+	mu.Unlock()
 }
 
 func findProjectRootAbs() (string, error) {
@@ -92,13 +99,49 @@ func findProjectRootAbs() (string, error) {
 }
 
 func SetConsole(on bool) {
+	mu.Lock()
 	consoleLog = on
+	mu.Unlock()
 }
 
-func getLogFile(level string) string {
-	date := time.Now().Format("2006-01-02")
-	filename := fmt.Sprintf("%s-%s.log", strings.ToLower(level), date)
-	return filepath.Join(logDir, filename)
+// Close menutup semua file handle log yang sedang terbuka (untuk graceful shutdown / testing).
+func Close() {
+	mu.Lock()
+	defer mu.Unlock()
+	closeAllFilesLocked()
+}
+
+func closeAllFilesLocked() {
+	for k, cf := range openFiles {
+		if cf != nil && cf.file != nil {
+			_ = cf.file.Close()
+		}
+		delete(openFiles, k)
+	}
+}
+
+func getLogFileLocked(level, date string) (*os.File, error) {
+	key := strings.ToLower(level)
+	if cf, ok := openFiles[key]; ok && cf.date == date && cf.file != nil {
+		return cf.file, nil
+	}
+	if cf, ok := openFiles[key]; ok && cf.file != nil {
+		_ = cf.file.Close()
+		delete(openFiles, key)
+	}
+	if !dirReady {
+		if err := os.MkdirAll(logDir, 0755); err != nil {
+			return nil, err
+		}
+		dirReady = true
+	}
+	filename := fmt.Sprintf("%s-%s.log", key, date)
+	f, err := os.OpenFile(filepath.Join(logDir, filename), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	if err != nil {
+		return nil, err
+	}
+	openFiles[key] = &cachedLogFile{date: date, file: f}
+	return f, nil
 }
 
 func callerInfo(skip int) string {
@@ -110,11 +153,17 @@ func callerInfo(skip int) string {
 }
 
 func writeLog(level, message string, context ...map[string]interface{}) {
+	mu.Lock()
 	if levelPriority[level] < levelPriority[minLevel] {
+		mu.Unlock()
 		return
 	}
+	shouldConsole := consoleLog
+	mu.Unlock()
 
-	timestamp := time.Now().Format("2006-01-02 15:04:05")
+	now := time.Now()
+	timestamp := now.Format("2006-01-02 15:04:05")
+	date := now.Format("2006-01-02")
 	caller := callerInfo(3)
 
 	var sb strings.Builder
@@ -130,19 +179,17 @@ func writeLog(level, message string, context ...map[string]interface{}) {
 	line := sb.String()
 
 	mu.Lock()
-	defer mu.Unlock()
-
-	f, err := os.OpenFile(getLogFile(level), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
-	if err == nil {
-		f.WriteString(line + "\n")
-		f.Close()
+	if f, err := getLogFileLocked(level, date); err == nil {
+		_, _ = f.WriteString(line + "\n")
 	}
+	mu.Unlock()
 
-	if consoleLog {
+	if shouldConsole {
 		log.Println(line)
 	}
 
 	if level == LevelFatal {
+		Close()
 		os.Exit(1)
 	}
 }

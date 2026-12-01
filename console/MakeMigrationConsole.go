@@ -51,7 +51,7 @@ func (c *MakeMigrationConsole) Run(args []string) error {
 
 	if rawName == "" {
 		PrintCommandHelp(c.Name())
-		return fmt.Errorf("migration name is required (contoh: app.exe make:migration create_products_table [-db mysql_dua])")
+		return fmt.Errorf("migration name is required (contoh: mulyo-go make:migration create_products_table [-db mysql_dua])")
 	}
 
 	rawName = strings.ToLower(rawName)

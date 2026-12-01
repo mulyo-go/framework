@@ -41,22 +41,31 @@ func renderNotFound(c *gin.Context) {
 }
 
 var publicModules = map[string]bool{
-	"auth":           true,
-	"api":            true,
-	"sample":         true,
-	"sampletemplate": true,
-	"lov":            true,
+	"auth": true,
+	"api":  true,
 }
 
-var publicPaths = []string{
-	"/sample/show-url/",
+var publicPaths = []string{}
+
+// AddPublicModules menambahkan nama modul yang dikecualikan dari RouteAccessChecker.
+func AddPublicModules(modules ...string) {
+	for _, m := range modules {
+		if key := normalizeModuleKey(m); key != "" {
+			publicModules[key] = true
+		}
+	}
+}
+
+// AddPublicPaths menambahkan prefix path yang dikecualikan dari RouteAccessChecker.
+func AddPublicPaths(paths ...string) {
+	for _, p := range paths {
+		if lp := strings.ToLower(strings.TrimSpace(p)); lp != "" {
+			publicPaths = append(publicPaths, lp)
+		}
+	}
 }
 
 func RegisterRoutes(r *gin.Engine) {
-	r.GET("/", func(c *gin.Context) {
-		c.Redirect(http.StatusFound, "/dashboard/sample/chart")
-	})
-
 	if RoutingMode() == "manual" {
 		if WebRoutesRegistrar != nil {
 			WebRoutesRegistrar(r)

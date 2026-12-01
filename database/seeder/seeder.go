@@ -49,13 +49,12 @@ func GetRegisteredSeeders() []*Seeder {
 
 // RunSeeders executes all or specific registered seeders
 func RunSeeders(db *gorm.DB, specificName ...string) error {
-	registryMu.RLock()
-	defer registryMu.RUnlock()
-
 	var targets []*Seeder
 	if len(specificName) > 0 && specificName[0] != "" {
 		targetName := specificName[0]
+		registryMu.RLock()
 		s, ok := registry[targetName]
+		registryMu.RUnlock()
 		if !ok {
 			return fmt.Errorf("seeder '%s' tidak ditemukan di registry", targetName)
 		}

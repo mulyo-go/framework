@@ -40,7 +40,8 @@ func InitDatabases() {
 			dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local", user, pass, host, port, dbName)
 			dialector = mysql.Open(dsn)
 		case "postgres":
-			dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable", host, port, user, pass, dbName)
+			sslMode := Env("DB_"+upper+"_SSLMODE", "disable")
+			dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s", host, port, user, pass, dbName, sslMode)
 			dialector = postgres.Open(dsn)
 		default:
 			continue

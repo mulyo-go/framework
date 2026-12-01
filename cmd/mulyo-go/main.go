@@ -5,10 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
-const Version = "v1.0.0"
+const Version = "v1.2.0"
 
 func main() {
 	if len(os.Args) <= 1 {
@@ -96,7 +97,6 @@ func printHelp() {
 	fmt.Println("  migrate [-db <name>] [--rollback] [--status] [--fresh] - Run database migrations")
 	fmt.Println("  db:seed [-db <name>] [-class <SeederName>]             - Run database seeders")
 	fmt.Println("  route:list                                             - Display all registered routes & controllers")
-	fmt.Println("  route:generate                                         - Synchronize auto-routes to database")
 	fmt.Println()
 }
 
@@ -198,7 +198,11 @@ func ensureAirConfig() {
 	if _, err := os.Stat(".air.toml"); err == nil {
 		return
 	}
-	defaultAirToml := "[build]\n  cmd = \"go build -o ./tmp/main.exe .\"\n  bin = \"./tmp/main.exe\"\n  args_bin = [\"serve\"]\n  delay = 1000\n  exclude_dir = [\"tmp\", \"storage\", \"vendor\", \"node_modules\", \".git\", \"Web\"]\n  include_ext = [\"go\", \"toml\", \"html\"]\n  kill_on_error = true\n"
+	binPath := "./tmp/main"
+	if runtime.GOOS == "windows" {
+		binPath = "./tmp/main.exe"
+	}
+	defaultAirToml := fmt.Sprintf("[build]\n  cmd = \"go build -o %s .\"\n  bin = %q\n  args_bin = [\"serve\"]\n  delay = 1000\n  exclude_dir = [\"tmp\", \"storage\", \"vendor\", \"node_modules\", \".git\", \"Web\"]\n  include_ext = [\"go\", \"toml\", \"html\"]\n  kill_on_error = true\n", binPath, binPath)
 	_ = os.WriteFile(".air.toml", []byte(defaultAirToml), 0644)
 	fmt.Println("📄 Configuration file '.air.toml' created successfully.")
 }
@@ -247,14 +251,15 @@ func createNewProject(projectName string) {
 		return
 	}
 	fmt.Printf("🚀 Creating new project '%s' from Mulyo Starter Kit...\n", projectName)
-	repoURL := "https://github.com/mulyo-go/framework.git"
-	cmd := exec.Command("git", "clone", repoURL, targetDir)
+	repoURL := "https://github.com/mulyo-go/mulyo-go.git"
+	cmd := exec.Command("git", "clone", "--depth=1", repoURL, targetDir)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		fmt.Printf("❌ Failed to clone repository: %v\n", err)
 		return
 	}
+	_ = os.RemoveAll(filepath.Join(targetDir, ".git"))
 	fmt.Println("\n✅ Project created successfully!")
-	fmt.Printf("Next steps:\n  cd %s\n  mulyo-go serve\n\n", projectName)
+	fmt.Printf("Next steps:\n  cd %s\n  go mod tidy\n  mulyo-go serve\n\n", projectName)
 }
