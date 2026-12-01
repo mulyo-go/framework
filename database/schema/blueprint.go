@@ -1,4 +1,4 @@
-﻿package schema
+package schema
 
 type Blueprint struct {
 	TableName   string
@@ -16,11 +16,11 @@ type Index struct {
 }
 
 type ForeignKey struct {
-	Column    string
-	RefColumn string
-	RefTable  string
-	OnDelete  string
-	OnUpdate  string
+	Column         string
+	RefColumn      string
+	RefTable       string
+	OnDeleteAction string
+	OnUpdateAction string
 }
 
 func NewBlueprint(table string, isAlter bool) *Blueprint {
@@ -207,4 +207,36 @@ func (b *Blueprint) Unique(columns ...string) {
 		Columns:  columns,
 		IsUnique: true,
 	})
+}
+
+// JSON adds a JSON column (JSON in MySQL, JSONB in Postgres, TEXT in SQLite).
+func (b *Blueprint) JSON(name string) *Column {
+	return b.addColumn(name, "json")
+}
+
+// Foreign starts a fluent foreign key constraint definition.
+func (b *Blueprint) Foreign(column string) *ForeignKey {
+	fk := &ForeignKey{Column: column}
+	b.ForeignKeys = append(b.ForeignKeys, fk)
+	return fk
+}
+
+func (fk *ForeignKey) References(col string) *ForeignKey {
+	fk.RefColumn = col
+	return fk
+}
+
+func (fk *ForeignKey) On(table string) *ForeignKey {
+	fk.RefTable = table
+	return fk
+}
+
+func (fk *ForeignKey) OnDelete(action string) *ForeignKey {
+	fk.OnDeleteAction = action
+	return fk
+}
+
+func (fk *ForeignKey) OnUpdate(action string) *ForeignKey {
+	fk.OnUpdateAction = action
+	return fk
 }

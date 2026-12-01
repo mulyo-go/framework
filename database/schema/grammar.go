@@ -1,4 +1,4 @@
-﻿package schema
+package schema
 
 import (
 	"fmt"
@@ -23,6 +23,24 @@ func CompileCreate(driver string, b *Blueprint) []string {
 
 	if len(primaryKeys) > 0 {
 		colDefs = append(colDefs, fmt.Sprintf("PRIMARY KEY (%s)", strings.Join(primaryKeys, ", ")))
+	}
+
+	for _, fk := range b.ForeignKeys {
+		if fk.Column == "" || fk.RefTable == "" || fk.RefColumn == "" {
+			continue
+		}
+		fkDef := fmt.Sprintf("FOREIGN KEY (%s) REFERENCES %s(%s)",
+			quoteIdentifier(driver, fk.Column),
+			quoteIdentifier(driver, fk.RefTable),
+			quoteIdentifier(driver, fk.RefColumn),
+		)
+		if fk.OnDeleteAction != "" {
+			fkDef += " ON DELETE " + strings.ToUpper(fk.OnDeleteAction)
+		}
+		if fk.OnUpdateAction != "" {
+			fkDef += " ON UPDATE " + strings.ToUpper(fk.OnUpdateAction)
+		}
+		colDefs = append(colDefs, fkDef)
 	}
 
 	tableName := quoteIdentifier(driver, b.TableName)
@@ -70,13 +88,18 @@ func CompileAlter(driver string, b *Blueprint) []string {
 }
 
 func quoteIdentifier(driver, name string) string {
+	name = strings.TrimSpace(name)
+	// Strip any embedded quote/backtick characters to prevent identifier breakout
+	name = strings.ReplaceAll(name, "`", "")
+	name = strings.ReplaceAll(name, `"`, "")
+	name = strings.ReplaceAll(name, ";", "")
 	switch driver {
 	case "mysql":
-		return fmt.Sprintf("`%s`", name)
+		return "`" + name + "`"
 	case "postgres":
-		return fmt.Sprintf("\"%s\"", name)
+		return `"` + name + `"`
 	default:
-		return fmt.Sprintf("\"%s\"", name)
+		return `"` + name + `"`
 	}
 }
 
@@ -200,6 +223,15 @@ func compileColumn(driver string, col *Column) string {
 			typeDef = "TIMESTAMP"
 		default:
 			typeDef = "TIMESTAMP"
+		}
+	case "json":
+		switch driver {
+		case "mysql":
+			typeDef = "JSON"
+		case "postgres":
+			typeDef = "JSONB"
+		default:
+			typeDef = "TEXT"
 		}
 	default:
 		typeDef = col.Type

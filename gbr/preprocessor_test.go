@@ -1,6 +1,9 @@
 package gbr
 
 import (
+	"embed"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -46,5 +49,44 @@ func TestStackUnescapesTabAndNewlines(t *testing.T) {
 	}
 	if !strings.Contains(res, "\tvar $modal") {
 		t.Errorf("rendered stack output should contain actual tab byte, got:\n%s", res)
+	}
+}
+
+func TestParseTemplateFilePreprocessesDirectives(t *testing.T) {
+	dir := t.TempDir()
+	layoutPath := filepath.Join(dir, "layout.gbr.html")
+	layout := `<nav>@auth<span>{{ .UserName }}</span>@endauth@guest<a href="/login">Login</a>@endguest</nav>@stack('js')`
+	if err := os.WriteFile(layoutPath, []byte(layout), 0644); err != nil {
+		t.Fatalf("write layout: %v", err)
+	}
+
+	tmpl, err := parseTemplateFile(embed.FS{}, layoutPath, false)
+	if err != nil {
+		t.Fatalf("parseTemplateFile failed: %v", err)
+	}
+
+	var authOut strings.Builder
+	if err := tmpl.Execute(&authOut, map[string]any{
+		"LoggedIn": true,
+		"UserName": "Admin",
+		"__stacks": &templateStack{items: map[string]string{}},
+	}); err != nil {
+		t.Fatalf("execute auth layout: %v", err)
+	}
+	gotAuth := authOut.String()
+	if strings.Contains(gotAuth, "@auth") || strings.Contains(gotAuth, "@guest") || !strings.Contains(gotAuth, "<span>Admin</span>") || strings.Contains(gotAuth, "/login") {
+		t.Fatalf("unexpected auth layout output: %q", gotAuth)
+	}
+
+	var guestOut strings.Builder
+	if err := tmpl.Execute(&guestOut, map[string]any{
+		"LoggedIn": false,
+		"__stacks": &templateStack{items: map[string]string{}},
+	}); err != nil {
+		t.Fatalf("execute guest layout: %v", err)
+	}
+	gotGuest := guestOut.String()
+	if strings.Contains(gotGuest, "@auth") || strings.Contains(gotGuest, "@guest") || !strings.Contains(gotGuest, "/login") {
+		t.Fatalf("unexpected guest layout output: %q", gotGuest)
 	}
 }

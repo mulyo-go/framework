@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -17,6 +18,9 @@ const (
 	LevelWarning = "warning"
 	LevelError   = "error"
 	LevelFatal   = "fatal"
+
+	FormatText = "text"
+	FormatJSON = "json"
 )
 
 var levelPriority = map[string]int{
@@ -35,6 +39,7 @@ type cachedLogFile struct {
 var (
 	logDir     string
 	minLevel   = LevelDebug
+	logFormat  = FormatText
 	mu         sync.Mutex
 	consoleLog = true
 	dirReady   bool
@@ -66,6 +71,17 @@ func findProjectRoot() string {
 func SetLevel(level string) {
 	mu.Lock()
 	minLevel = strings.ToLower(strings.TrimSpace(level))
+	mu.Unlock()
+}
+
+// SetFormat sets log output format ("text" or "json").
+func SetFormat(format string) {
+	f := strings.ToLower(strings.TrimSpace(format))
+	if f != FormatJSON {
+		f = FormatText
+	}
+	mu.Lock()
+	logFormat = f
 	mu.Unlock()
 }
 
@@ -159,6 +175,7 @@ func writeLog(level, message string, context ...map[string]interface{}) {
 		return
 	}
 	shouldConsole := consoleLog
+	format := logFormat
 	mu.Unlock()
 
 	now := time.Now()
@@ -166,17 +183,32 @@ func writeLog(level, message string, context ...map[string]interface{}) {
 	date := now.Format("2006-01-02")
 	caller := callerInfo(3)
 
-	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("[%s] %s.%s: %s", timestamp, strings.ToUpper(level), caller, message))
-
-	if len(context) > 0 && len(context[0]) > 0 {
-		sb.WriteString(" |")
-		for k, v := range context[0] {
-			sb.WriteString(fmt.Sprintf(" %s=%v", k, v))
+	var line string
+	if format == FormatJSON {
+		entry := map[string]interface{}{
+			"timestamp": now.Format(time.RFC3339),
+			"level":     strings.ToUpper(level),
+			"caller":    caller,
+			"message":   message,
+		}
+		if len(context) > 0 && len(context[0]) > 0 {
+			entry["context"] = context[0]
+		}
+		if b, err := json.Marshal(entry); err == nil {
+			line = string(b)
 		}
 	}
-
-	line := sb.String()
+	if line == "" {
+		var sb strings.Builder
+		sb.WriteString(fmt.Sprintf("[%s] %s.%s: %s", timestamp, strings.ToUpper(level), caller, message))
+		if len(context) > 0 && len(context[0]) > 0 {
+			sb.WriteString(" |")
+			for k, v := range context[0] {
+				sb.WriteString(fmt.Sprintf(" %s=%v", k, v))
+			}
+		}
+		line = sb.String()
+	}
 
 	mu.Lock()
 	if f, err := getLogFileLocked(level, date); err == nil {

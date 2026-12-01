@@ -75,16 +75,24 @@ mulyo-go dev
 mulyo-go dev -p 3000
 ```
 
-### Self-Update & Versioning
+### Self-Update, Upgrade & Diagnostics
 ```bash
-# Update the mulyo-go CLI binary to the latest release
+# Update the global mulyo-go CLI binary
 mulyo-go self-update
-# or shorthand:
-mulyo-go update
+mulyo-go self-update --to=v1.2.1
 
-# Check current CLI version
-mulyo-go version
-mulyo-go -v
+# Upgrade framework inside a project (with backup, build check & auto-rollback)
+mulyo-go upgrade --check
+mulyo-go upgrade
+
+# Diagnose project configuration, .env, DB & Redis health
+mulyo-go doctor
+mulyo-go about
+
+# Toggle maintenance mode & flush cache
+mulyo-go down -message "Upgrading" -secret "vip-token"
+mulyo-go up
+mulyo-go cache:clear
 ```
 
 ### Code Generation & Scaffolding
@@ -98,19 +106,30 @@ mulyo-go make:controller ProductController -m Kasir --resource
 # Create GORM model & migration
 mulyo-go make:model Product -m Kasir -t products -mig
 
-# Create database migration & seeder
+# Create auth scaffolding (AuthController, Login/Register views, users migration)
+mulyo-go make:auth
+
+# Additional generators
 mulyo-go make:migration create_products_table
 mulyo-go make:seeder ProductSeeder
-
-# Create HTTP middleware & console command
 mulyo-go make:middleware EnsureAuth
 mulyo-go make:command SyncProducts
+mulyo-go make:job SendInvoice
+mulyo-go make:mail WelcomeEmail
+mulyo-go make:event OrderPaid
+mulyo-go make:policy PostPolicy
+mulyo-go make:factory ProductFactory
 
-# Database migration & seed runners
+# Database migration, seed, queue & schedule runners
 mulyo-go migrate
 mulyo-go migrate --rollback
+mulyo-go migrate --fresh
 mulyo-go db:seed
-mulyo-go db:seed -class ProductSeeder
+mulyo-go queue:work
+mulyo-go queue:failed
+mulyo-go queue:retry
+mulyo-go schedule:run
+mulyo-go schedule:work
 
 # Inspect registered routes
 mulyo-go route:list
@@ -409,13 +428,27 @@ Import `"github.com/mulyo-go/framework/helper"`:
 
 | Subpackage | Purpose |
 | :--- | :--- |
-| `github.com/mulyo-go/framework/helper` | DataTables engine, string manipulation, formatting, Bcrypt password hashing, validation, response utilities |
-| `github.com/mulyo-go/framework/gbr` | GBR template compiler, directives preprocessor, layouts, stacks, built-in FuncMap |
-| `github.com/mulyo-go/framework/http/dispatcher` | Convention-over-configuration HMVC controller dispatcher & route inspector |
-| `github.com/mulyo-go/framework/config` | Environment variables, GORM connection pools, Redis, session manager |
-| `github.com/mulyo-go/framework/console` | Artisan command registry, generator commands, migrations runner |
-| `github.com/mulyo-go/framework/logger` | Structured rolling file logger & request tracer |
-| `github.com/mulyo-go/framework/database/migration` | Declarative Blueprint schema builder & migration tracker |
+| `github.com/mulyo-go/framework/app` | Application Kernel (`app.New()`), DI container, default middleware stack & graceful shutdown |
+| `github.com/mulyo-go/framework/auth` | Web Session Guard, Bearer API Token Guard, `Gate`/`Policy` authorization |
+| `github.com/mulyo-go/framework/config` | Environment variables, GORM pools (MySQL/Postgres/SQLite), opt-in Redis, `CacheRemember`, `AcquireLock`, session manager |
+| `github.com/mulyo-go/framework/console` | Artisan command registry, code generators (`make:*`), `migrate`, `db:seed`, `down`/`up`, `doctor`, `about` |
+| `github.com/mulyo-go/framework/database/migration` | Declarative Blueprint schema builder (Foreign Keys, JSON, Decimal, UUID, Enum) & migration tracker |
+| `github.com/mulyo-go/framework/events` | Lightweight synchronous & async Event/Listener bus |
+| `github.com/mulyo-go/framework/gbr` | GBR template compiler, Blade directives (`@error`, `@can`, `@nonce`, `old()`), layouts, stacks, hot-reload |
+| `github.com/mulyo-go/framework/health` | `/health/live` and `/health/ready` readiness probe endpoints |
+| `github.com/mulyo-go/framework/helper` | DataTables engine, generic `Paginate[T]`, string helpers, bcrypt, response & validation utilities |
+| `github.com/mulyo-go/framework/http/dispatcher` | Convention-over-configuration HMVC controller dispatcher, `method` constraints & `ControllerMiddleware` |
+| `github.com/mulyo-go/framework/i18n` | JSON localization (`id`/`en`) & locale detection middleware |
+| `github.com/mulyo-go/framework/logger` | Rolling text/JSON logger & request correlation tracer |
+| `github.com/mulyo-go/framework/mail` | SMTP, Log, and Array mail drivers + queued email delivery |
+| `github.com/mulyo-go/framework/middleware` | `CORS`, `CSRF`, `SecurityHeaders`, `RateLimiter`, `RequestID`, `Recovery`, `MaintenanceMode`, `RegisterStatic` |
+| `github.com/mulyo-go/framework/notification` | Multi-channel notifications (`database`, `mail`, `ws`) |
+| `github.com/mulyo-go/framework/queue` | Background job queue (`sync`, `memory`, `database`, `redis`) with retries & failed-job management |
+| `github.com/mulyo-go/framework/schedule` | Fluent task scheduler (`EveryMinute`, `Hourly`, `DailyAt`, `WithoutOverlapping`) |
+| `github.com/mulyo-go/framework/storage` | LocalDisk (`public`/`private`), path-traversal protection & secure multipart upload |
+| `github.com/mulyo-go/framework/testing` | Fluent feature test client (`mulyotest.New`, `ActingAs`, `AssertJSON`, `RefreshDatabase`) |
+| `github.com/mulyo-go/framework/validation` | Smart request validation (`422 JSON` vs Web redirect + flash errors/old input), `Unique` & `Exists` |
+| `github.com/mulyo-go/framework/ws` | Room & user-scoped WebSocket Hub |
 
 ---
 
